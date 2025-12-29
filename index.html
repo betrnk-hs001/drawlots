@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>無限名單抽獎工具 (多欄位版)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #1976d2; /* 改為藍色系，感覺更專業一點 */
+            --secondary-color: #f5f5f5;
+            --text-color: #333;
+            --border-color: #ddd;
+            --success-color: #2e7d32;
+        }
+
+        body {
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
+            background-color: #e3f2fd;
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary-color);
+            margin-bottom: 30px;
+        }
+
+        .section {
+            margin-bottom: 25px;
+            padding: 20px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background-color: #fff;
+        }
+
+        .section-title {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-bottom: 15px;
+            border-left: 5px solid var(--primary-color);
+            padding-left: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* 獎項設定區域 */
+        .prize-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            align-items: center;
+        }
+
+        .prize-row input[type="text"] {
+            flex: 2;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        .prize-row input[type="number"] {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-add { background-color: #4CAF50; color: white; }
+        .btn-remove { background-color: #9e9e9e; color: white; }
+        
+        .file-upload-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+        }
+
+        .btn-upload {
+            background-color: var(--success-color);
+            color: white;
+            cursor: pointer;
+        }
+
+        .btn-upload:hover { background-color: #1b5e20; }
+        
+        .file-upload-wrapper input[type=file] {
+            font-size: 100px;
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .btn-primary {
+            background-color: var(--primary-color);
+            color: white;
+            font-size: 1.2em;
+            padding: 12px 30px;
+            width: 100%;
+            font-weight: bold;
+        }
+
+        .btn-primary:hover { background-color: #0d47a1; }
+
+        .btn-reset {
+            background-color: #607d8b;
+            color: white;
+            margin-top: 10px;
+        }
+
+        /* 待抽名單區域 */
+        textarea {
+            width: 100%;
+            height: 200px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            resize: vertical;
+            font-family: monospace; /* 等寬字體讓對齊比較好看 */
+            box-sizing: border-box;
+            white-space: pre;
+            overflow-x: auto;
+        }
+
+        .count-info {
+            display: flex;
+            justify-content: space-between;
+            color: #666;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+
+        /* 結果顯示區域 */
+        #result-area {
+            display: none;
+            margin-top: 30px;
+            animation: fadeIn 0.5s;
+        }
+
+        .result-group {
+            background: #e1f5fe;
+            border: 1px solid #b3e5fc;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+
+        .result-header {
+            background: #b3e5fc;
+            padding: 10px 15px;
+            font-weight: bold;
+            color: #0277bd;
+        }
+
+        .result-list {
+            padding: 15px;
+            display: flex;
+            flex-direction: column; /* 改為垂直排列，因為字串變長了 */
+            gap: 10px;
+        }
+
+        .winner-tag {
+            background: white;
+            border: 1px solid #81d4fa;
+            color: #01579b;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            font-family: monospace; /* 讓結果也用等寬字體顯示 */
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .error-msg {
+            color: red;
+            margin-top: 10px;
+            display: none;
+            text-align: center;
+        }
+        
+        .loading-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5em;
+            color: var(--primary-color);
+        }
+
+        @media (max-width: 600px) {
+            .container { padding: 15px; }
+            .prize-row { flex-direction: column; align-items: stretch; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loading">讀取資料中...</div>
+
+<div class="container">
+    <h1 contenteditable="true" style="border-bottom: 1px dashed #ccc; display: inline-block; width: 100%; cursor: text;" title="點擊編輯標題">
+        活動抽獎系統
+    </h1>
+
+    <div class="section">
+        <div class="section-title">
+            <span>🏆 獎項設定</span>
+            <button class="btn btn-add" onclick="addPrizeRow()">+ 新增獎項</button>
+        </div>
+        <div id="prize-container">
+            <div class="prize-row">
+                <input type="text" placeholder="獎項名稱 (例如: 頭獎)" value="中獎者">
+                <input type="number" placeholder="數量" value="1" min="1">
+                <button class="btn btn-remove" onclick="removePrizeRow(this)">刪除</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-title">
+            <span>👥 待抽名單 (Excel 匯入)</span>
+            <div class="file-upload-wrapper">
+                <button class="btn btn-upload">📂 上傳 Excel (三欄格式)</button>
+                <input type="file" id="excel-upload" accept=".xlsx, .xls" onchange="handleFileUpload(this)">
+            </div>
+        </div>
+        
+        <div style="font-size: 0.9em; color: #555; margin-bottom: 5px;">
+            Excel 格式要求：A欄=摸彩券號碼, B欄=玩家ID, C欄=玩家暱稱
+        </div>
+
+        <textarea id="candidate-input" placeholder="匯入後將顯示如下格式：&#10;| 001 | player01 | 小明 |&#10;| 002 | player02 | 小華 |" oninput="updateCount()"></textarea>
+        
+        <div class="count-info">
+            <span>* 上傳將自動附加在現有名單後</span>
+            <div>目前共有 <span id="candidate-count" style="font-weight:bold; color:var(--primary-color)">0</span> 筆名單</div>
+        </div>
+    </div>
+
+    <div class="section" style="text-align: center; border: none; background: none;">
+        <button class="btn btn-primary" onclick="startDraw()">🎉 開始抽獎</button>
+        <button class="btn btn-reset" onclick="resetAll()">重置所有內容</button>
+        <div id="error-message" class="error-msg"></div>
+    </div>
+
+    <div id="result-area">
+        <h2 style="text-align: center; color: var(--primary-color);">🎊 中獎名單 🎊</h2>
+        <div id="result-content"></div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', updateCount);
+
+    function updateCount() {
+        const text = document.getElementById('candidate-input').value;
+        const lines = text.split('\n').filter(line => line.trim() !== '');
+        document.getElementById('candidate-count').innerText = lines.length;
+    }
+
+    // 處理 Excel 上傳 (核心修改處)
+    function handleFileUpload(input) {
+        if (!input.files || input.files.length === 0) return;
+        
+        const file = input.files[0];
+        const reader = new FileReader();
+        
+        document.getElementById('loading').style.display = 'flex';
+
+        reader.onload = function(e) {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, {type: 'array'});
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                
+                // 轉為 JSON 陣列，header:1 代表不使用第一列當作 Key，而是回傳二維陣列
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+                
+                let newFormattedLines = [];
+                
+                // 遍歷每一列資料
+                jsonData.forEach((row, index) => {
+                    // 防呆：如果該行是空的，跳過
+                    if (row.length === 0) return;
+
+                    // 取得前三欄資料，若無資料則給空字串
+                    let ticket = row[0] ? row[0].toString().trim() : "";
+                    let playerId = row[1] ? row[1].toString().trim() : "";
+                    let nickname = row[2] ? row[2].toString().trim() : "";
+
+                    // 跳過標題列判斷 (如果第一欄包含 "摸彩" 或 "號碼" 等字眼，且是第一行)
+                    if (index === 0 && (ticket.includes("摸彩") || ticket.includes("號碼") || ticket.includes("Ticket"))) {
+                        return;
+                    }
+
+                    // 只要其中有一個欄位有值，就視為有效資料
+                    if (ticket || playerId || nickname) {
+                        // 格式化字串： | 號碼 | ID | 暱稱 |
+                        const formattedLine = `| ${ticket} | ${playerId} | ${nickname} |`;
+                        newFormattedLines.push(formattedLine);
+                    }
+                });
+
+                if (newFormattedLines.length === 0) {
+                    alert("Excel 中沒有讀取到有效資料，請確認檔案格式 (A, B, C欄)。");
+                } else {
+                    const textarea = document.getElementById('candidate-input');
+                    const originalText = textarea.value.trim();
+                    // 附加新資料
+                    textarea.value = originalText + (originalText ? '\n' : '') + newFormattedLines.join('\n');
+                    updateCount();
+                }
+            } catch (err) {
+                console.error(err);
+                alert("讀取 Excel 失敗，請確認檔案是否損毀。");
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+                input.value = ''; 
+            }
+        };
+
+        reader.readAsArrayBuffer(file);
+    }
+
+    function addPrizeRow() {
+        const container = document.getElementById('prize-container');
+        const div = document.createElement('div');
+        div.className = 'prize-row';
+        div.innerHTML = `
+            <input type="text" placeholder="獎項名稱" value="新獎項">
+            <input type="number" placeholder="數量" value="1" min="1">
+            <button class="btn btn-remove" onclick="removePrizeRow(this)">刪除</button>
+        `;
+        container.appendChild(div);
+    }
+
+    function removePrizeRow(btn) {
+        const container = document.getElementById('prize-container');
+        if (container.children.length > 1) {
+            btn.parentElement.remove();
+        } else {
+            alert("至少需要保留一個獎項！");
+        }
+    }
+
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    function startDraw() {
+        const errorDiv = document.getElementById('error-message');
+        const resultArea = document.getElementById('result-area');
+        const resultContent = document.getElementById('result-content');
+        
+        errorDiv.style.display = 'none';
+        resultArea.style.display = 'none';
+        resultContent.innerHTML = '';
+
+        const candidateText = document.getElementById('candidate-input').value;
+        let candidates = candidateText.split('\n').map(s => s.trim()).filter(s => s !== '');
+        
+        if (candidates.length === 0) {
+            showError("待抽名單是空的！");
+            return;
+        }
+
+        const prizeRows = document.querySelectorAll('.prize-row');
+        let prizes = [];
+        let totalNeeded = 0;
+
+        prizeRows.forEach(row => {
+            const inputs = row.querySelectorAll('input');
+            const name = inputs[0].value.trim() || '未命名獎項';
+            const count = parseInt(inputs[1].value);
+            
+            if (count > 0) {
+                prizes.push({ name: name, count: count });
+                totalNeeded += count;
+            }
+        });
+
+        if (prizes.length === 0) {
+            showError("請設定至少一個有效的獎項！");
+            return;
+        }
+
+        if (totalNeeded > candidates.length) {
+            showError(`名單不足！需要 ${totalNeeded} 人，但只有 ${candidates.length} 筆。`);
+            return;
+        }
+
+        let shuffledCandidates = shuffle([...candidates]);
+        let currentIdx = 0;
+
+        prizes.forEach(prize => {
+            const winners = shuffledCandidates.slice(currentIdx, currentIdx + prize.count);
+            currentIdx += prize.count;
+
+            const groupDiv = document.createElement('div');
+            groupDiv.className = 'result-group';
+            
+            // 這裡不需要額外處理，因為字串本身已經包含 | ID | 暱稱 | 格式
+            let winnersHtml = winners.map(w => `<div class="winner-tag">${escapeHtml(w)}</div>`).join('');
+            
+            groupDiv.innerHTML = `
+                <div class="result-header">${escapeHtml(prize.name)} (共 ${prize.count} 名)</div>
+                <div class="result-list">${winnersHtml}</div>
+            `;
+            resultContent.appendChild(groupDiv);
+        });
+
+        resultArea.style.display = 'block';
+        resultArea.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function showError(msg) {
+        const errorDiv = document.getElementById('error-message');
+        errorDiv.innerText = msg;
+        errorDiv.style.display = 'block';
+    }
+
+    function resetAll() {
+        if(confirm("確定要清空所有資料嗎？")) {
+            document.getElementById('candidate-input').value = '';
+            document.getElementById('candidate-count').innerText = '0';
+            document.getElementById('result-area').style.display = 'none';
+            document.getElementById('error-message').style.display = 'none';
+            const container = document.getElementById('prize-container');
+            container.innerHTML = `
+                <div class="prize-row">
+                    <input type="text" placeholder="獎項名稱" value="中獎者">
+                    <input type="number" placeholder="數量" value="1" min="1">
+                    <button class="btn btn-remove" onclick="removePrizeRow(this)">刪除</button>
+                </div>
+            `;
+        }
+    }
+
+    function escapeHtml(text) {
+        if (!text) return text;
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
+</script>
+
+</body>
+</html>
